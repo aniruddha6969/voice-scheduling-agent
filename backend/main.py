@@ -1,8 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from calendar_service import create_event
-
+from backend.calendar_service import create_event
 app = FastAPI()
 
 # Allow browser frontend to call backend (local demo)
