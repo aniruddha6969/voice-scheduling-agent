@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Nova – AI Scheduling Assistant</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* AI grid background */
+body::before {
+  content: "";
+  position: absolute;
+  width: 200%;
+  height: 200%;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+  animation: moveGrid 20s linear infinite;
+}
+
+@keyframes moveGrid {
+  from { transform: translate(0,0); }
+  to { transform: translate(-40px,-40px); }
+}
+
+.chat-container {
+  width: 460px;
+  height: 680px;
+  background: rgba(255,255,255,0.95);
+  border-radius: 16px;
+  box-shadow: 0 0 50px rgba(0,255,255,0.15);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  z-index: 2;
+}
+
+.header {
+  background: #2c3e50;
+  color: white;
+  padding: 18px;
+  text-align: center;
+  font-weight: bold;
+  font-size: 18px;
+}
+
+.chat {
+  flex: 1;
+  padding: 15px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.message {
+  margin-bottom: 12px;
+  padding: 10px 15px;
+  border-radius: 20px;
+  max-width: 80%;
+  font-size: 14px;
+}
+
+.assistant {
+  background: #e8f0fe;
+  align-self: flex-start;
+}
+
+.user {
+  background: #d4edda;
+  align-self: flex-end;
+}
+
+.controls {
+  padding: 12px;
+  border-top: 1px solid #ddd;
+  text-align: center;
+}
+
+button {
+  padding: 10px 20px;
+  border-radius: 8px;
+  border: none;
+  background: #2c3e50;
+  color: white;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #34495e;
+}
+</style>
+</head>
+
+<body>
+
+<div class="chat-container">
+  <div class="header">🚀 Nova – Your AI Scheduling Assistant</div>
+  <div class="chat" id="chat"></div>
+  <div class="controls">
+    <button id="actionBtn">Start Conversation</button>
+  </div>
+</div>
+
+<script>
+
+const chat = document.getElementById("chat");
+const button = document.getElementById("actionBtn");
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const recognition = new SpeechRecognition();
+
+recognition.lang = "en-GB";
+recognition.interimResults = false;
+recognition.continuous = false;
+
+let state = 0;
+let slots = [];
+let selectedSlot = null;
+
+let meetingData = {
+  name: "",
+  date: "",
+  time: "",
+  title: ""
+};
+
+function addMessage(text, sender) {
+  const msg = document.createElement("div");
+  msg.classList.add("message", sender);
+  msg.textContent = text;
+  chat.appendChild(msg);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function speak(text) {
+  return new Promise(resolve => {
+    addMessage(text, "assistant");
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "en-GB";
+    utter.rate = 0.95;
+    utter.pitch = 1;
+    utter.onend = resolve;
+    speechSynthesis.speak(utter);
+  });
+}
+
+function generateSlots() {
+  const now = new Date();
+  const arr = [];
+
+  for (let i = 1; i <= 3; i++) {
+    const d = new Date();
+    d.setDate(now.getDate() + i);
+    d.setHours(14 + i, 0, 0);
+
+    arr.push({
+      date: d.toISOString().split("T")[0],
+      time: d.toTimeString().slice(0,5),
+      readable:
+        d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) +
+        " at " +
+        d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+    });
+  }
+  return arr;
+}
+
+async function startConversation() {
+  chat.innerHTML = "";
+  state = 0;
+  meetingData = { name:"", date:"", time:"", title:"" };
+  slots = generateSlots();
+  button.innerText = "Speak";
+  await askNext();
+}
+
+async function askNext() {
+  button.disabled = true;
+
+  if (state === 0) {
+    await speak("Hello there. Lovely to speak with you. May I have your name please? Press Speak and tell me your name.");
+  }
+  else if (state === 1) {
+    await speak("Brilliant. I have a few available slots for you.");
+    for (let i = 0; i < slots.length; i++) {
+      await speak(`${i+1}. ${slots[i].readable}`);
+    }
+    await speak("Please press Speak and say first, second or third.");
+  }
+  else if (state === 2) {
+    await speak("Perfect. What would you like to call the meeting? Press Speak and tell me the title.");
+  }
+  else if (state === 3) {
+    await speak(
+      `Just to confirm, you would like a meeting titled ${meetingData.title} on ${selectedSlot.readable}. Please press Speak and say yes to confirm.`
+    );
+  }
+
+  button.disabled = false;
+}
+
+button.onclick = function() {
+  if (button.innerText === "Start Conversation") {
+    startConversation();
+    return;
+  }
+  recognition.start();
+};
+
+recognition.onresult = function(event) {
+  const text = event.results[0][0].transcript;
+  addMessage(text, "user");
+  handleResponse(text.toLowerCase());
+};
+
+recognition.onerror = function() {
+  speak("Sorry, I didn't catch that. Please try again.");
+};
+
+function handleResponse(text) {
+
+  if (state === 0) {
+    meetingData.name = text;
+    speak(`${meetingData.name}, lovely meeting you.`).then(() => {
+      state++;
+      askNext();
+    });
+    return;
+  }
+
+  if (state === 1) {
+    if (text.includes("first")) selectedSlot = slots[0];
+    else if (text.includes("second")) selectedSlot = slots[1];
+    else if (text.includes("third")) selectedSlot = slots[2];
+    else {
+      speak("Please say first, second or third.");
+      return;
+    }
+
+    meetingData.date = selectedSlot.date;
+    meetingData.time = selectedSlot.time;
+    state++;
+    askNext();
+    return;
+  }
+
+  if (state === 2) {
+    meetingData.title = text;
+    state++;
+    askNext();
+    return;
+  }
+
+  if (state === 3) {
+    if (text.includes("yes")) {
+      scheduleMeeting();
+    } else {
+      speak("No worries. Let's start again.");
+      startConversation();
+    }
+  }
+}
+
+async function scheduleMeeting() {
+
+  await speak("Lovely. I'm scheduling that for you now.");
+
+  try {
+    const response = await fetch("http://127.0.0.1:8000/schedule", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(meetingData)
+    });
+
+    const data = await response.json();
+
+    if (response.ok) {
+      await speak("All done. Your meeting has been booked successfully.");
+      addMessage(data.event_link, "assistant");
+    } else {
+      await speak("Something went wrong.");
+    }
+
+  } catch {
+    await speak("Unable to connect to backend.");
+  }
+}
+
+</script>
+</body>
+</html>
