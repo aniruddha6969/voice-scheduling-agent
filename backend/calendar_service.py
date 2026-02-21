@@ -1,37 +1,23 @@
+import os
+import json
 import datetime
-from pathlib import Path
-
-from google.oauth2.credentials import Credentials
-from google.auth.transport.requests import Request
+from google.oauth2 import service_account
 from googleapiclient.discovery import build
 
 SCOPES = ["https://www.googleapis.com/auth/calendar"]
 
-BASE_DIR = Path(__file__).resolve().parent
-TOKEN_PATH = BASE_DIR / "token.json"
-
 
 def get_calendar_service():
-    creds = None
+    service_account_info = json.loads(
+        os.environ["GOOGLE_SERVICE_ACCOUNT_JSON"]
+    )
 
-    # Load token if it exists
-    if TOKEN_PATH.exists():
-        creds = Credentials.from_authorized_user_file(
-            str(TOKEN_PATH), SCOPES
-        )
+    credentials = service_account.Credentials.from_service_account_info(
+        service_account_info,
+        scopes=SCOPES,
+    )
 
-    # Refresh token if expired
-    if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-        TOKEN_PATH.write_text(creds.to_json())
-
-    # If still invalid, raise error
-    if not creds or not creds.valid:
-        raise Exception(
-            "User not authenticated. Please authenticate first to generate token.json."
-        )
-
-    return build("calendar", "v3", credentials=creds)
+    return build("calendar", "v3", credentials=credentials)
 
 
 def create_event(name, meeting_title, date_str, time_str):
@@ -60,7 +46,7 @@ def create_event(name, meeting_title, date_str, time_str):
     }
 
     created_event = service.events().insert(
-        calendarId="primary",
+        calendarId=os.environ["CALENDAR_ID"],
         body=event
     ).execute()
 
